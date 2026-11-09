@@ -30,8 +30,9 @@ test('saved names remain visible without changing the loaded list',()=>{
 test('logged-in user lookup ignores claim applicant and preserves name strings',async()=>{
   context.vm.config.claimUnitInputDisplayItems=[{fieldAlias:'Beneficiary',fieldType:'T'}];
   context.vm.claim={applicantEmployeeID:12};
+  context.authService.authentication.entityID=1950;
   context.$http.get=async(url,options)=>{
-    assert.equal(url,'/api/beneficiaries/current');
+    assert.equal(url,'/api/beneficiaries/current?entityID=1950');
     assert.equal(options.withCredentials,true);
     return {data:[{genEntityID:999,firstName:'Example',lastName:'Person',entityCode:'B1'}]};
   };

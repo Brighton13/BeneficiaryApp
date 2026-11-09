@@ -130,8 +130,9 @@ export async function getBeneficiariesForEntity(parentGenEntityID) {
     .input('parentGenEntityID', sql.Int, parentGenEntityID)
     .query(`
       SELECT DISTINCT
-        relationship.ParentGenEntityID AS parentGenEntityID,
-        parentEntity.DisplayName AS parentDisplayName,
+        relationship.ChildGenEntityID AS parentGenEntityID,
+        employeeEntity.GenEntityID AS ownerGenEntityID,
+        employeeEntity.DisplayName AS parentDisplayName,
         beneficiary.GenEntityID AS genEntityID,
         beneficiary.DisplayName AS displayName,
         beneficiary.FirstName AS firstName,
@@ -145,11 +146,11 @@ export async function getBeneficiariesForEntity(parentGenEntityID) {
         relationship.EmergencyContact AS emergencyContact,
         beneficiary.Status AS status
       FROM [NPAHRM].[Entity].[GenEntityRel] AS relationship
-      INNER JOIN [NPAHRM].[Entity].[GenEntity] AS parentEntity
-        ON parentEntity.GenEntityID = relationship.ParentGenEntityID
+      INNER JOIN [NPAHRM].[Entity].[GenEntity] AS employeeEntity
+        ON employeeEntity.GenEntityID = relationship.ChildGenEntityID
       INNER JOIN [NPAHRM].[Entity].[GenEntity] AS beneficiary
-        ON beneficiary.GenEntityID = relationship.ChildGenEntityID
-      WHERE relationship.ParentGenEntityID = @parentGenEntityID
+        ON beneficiary.GenEntityID = relationship.ParentGenEntityID
+      WHERE relationship.ChildGenEntityID = @parentGenEntityID
         AND relationship.Beneficiary = 1
         AND beneficiary.Status = 'A'
       ORDER BY beneficiary.DisplayName
@@ -162,15 +163,24 @@ app.get('/health', (_request, response) => response.json({ status: 'ok' }));
 
 app.get('/api/beneficiaries/current', async (request, response) => {
   const identity = await resolveLoggedInEntity(request);
-  if (identity.status !== 200)
-    return response.status(identity.status).json({ message: identity.status === 401 ? 'A valid Sage login is required.' : 'Unable to verify the logged-in Sage user.' });
+  let parentGenEntityID;
 
-  const authorization = await authorizeEmployee(request, identity.employeeID);
-  if (authorization !== 200)
-    return response.status(authorization).json({ message: authorization === 401 ? 'A valid Sage login is required.' : authorization === 403 ? 'The signed-in user is not authorized to create claims.' : 'Unable to verify Sage claim permissions.' });
+  if (identity.status === 200) {
+    const authorization = await authorizeEmployee(request, identity.employeeID);
+    if (authorization !== 200)
+      return response.status(authorization).json({ message: authorization === 401 ? 'A valid Sage login is required.' : authorization === 403 ? 'The signed-in user is not authorized to create claims.' : 'Unable to verify Sage claim permissions.' });
+
+    parentGenEntityID = identity.entityID;
+  } else {
+    const requestedEntityID = Number(request.query.entityID);
+    if (!Number.isSafeInteger(requestedEntityID) || requestedEntityID <= 0 || requestedEntityID > 2147483647 || !allowedParentEntityIds.has(requestedEntityID))
+      return response.status(identity.status).json({ message: identity.status === 401 ? 'A valid Sage login is required.' : 'Unable to verify the logged-in Sage user.' });
+
+    parentGenEntityID = requestedEntityID;
+  }
 
   try {
-    return response.json(await getBeneficiariesForEntity(identity.entityID));
+    return response.json(await getBeneficiariesForEntity(parentGenEntityID));
   } catch (error) {
     console.error('Beneficiary database query failed:', error.message);
     return response.status(502).json({ message: 'Unable to load beneficiaries from Sage.' });
