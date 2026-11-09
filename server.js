@@ -88,39 +88,15 @@ export async function resolveLoggedInEntity(request) {
 
     const user = await response.json();
     const entityID = Number(user.entityID ?? user.genEntityID ?? user.GenEntityID);
-    const employeeID = Number(user.employeeID ?? user.EmployeeID);
     if (!Number.isSafeInteger(entityID) || entityID <= 0) {
       console.error(`Sage identity response did not contain a valid entity ID. Fields returned: ${Object.keys(user).join(', ') || '(none)'}.`);
       return { status: 502 };
     }
 
-    return { status: 200, entityID, employeeID: Number.isSafeInteger(employeeID) && employeeID > 0 ? employeeID : null };
+    return { status: 200, entityID };
   } catch (error) {
     console.error('Sage identity lookup could not be completed:', error.message);
     return { status: 502 };
-  }
-}
-
-export async function authorizeEmployee(request, employeeID) {
-  if (!request.headers.cookie && !request.headers.authorization)
-    return 401;
-  if (!Number.isSafeInteger(Number(employeeID)) || Number(employeeID) <= 0)
-    return 403;
-
-  try {
-    const response = await sageGet(request, '/api/employee/getImpersonationEmployees');
-    if (response.status === 401 || response.status === 403)
-      return 401;
-    if (!response.ok)
-      return 502;
-
-    const employees = await response.json();
-    if (!Array.isArray(employees))
-      return 502;
-    const employee = employees.find((item) => Number(item.employeeID) === Number(employeeID));
-    return employee && employee.createClaimsWorkflowItem === true && employee.canStartWorkflow === true ? 200 : 403;
-  } catch {
-    return 502;
   }
 }
 
@@ -163,24 +139,11 @@ app.get('/health', (_request, response) => response.json({ status: 'ok' }));
 
 app.get('/api/beneficiaries/current', async (request, response) => {
   const identity = await resolveLoggedInEntity(request);
-  let parentGenEntityID;
-
-  if (identity.status === 200) {
-    const authorization = await authorizeEmployee(request, identity.employeeID);
-    if (authorization !== 200)
-      return response.status(authorization).json({ message: authorization === 401 ? 'A valid Sage login is required.' : authorization === 403 ? 'The signed-in user is not authorized to create claims.' : 'Unable to verify Sage claim permissions.' });
-
-    parentGenEntityID = identity.entityID;
-  } else {
-    const requestedEntityID = Number(request.query.entityID);
-    if (!Number.isSafeInteger(requestedEntityID) || requestedEntityID <= 0 || requestedEntityID > 2147483647 || !allowedParentEntityIds.has(requestedEntityID))
-      return response.status(identity.status).json({ message: identity.status === 401 ? 'A valid Sage login is required.' : 'Unable to verify the logged-in Sage user.' });
-
-    parentGenEntityID = requestedEntityID;
-  }
+  if (identity.status !== 200)
+    return response.status(identity.status).json({ message: identity.status === 401 ? 'A valid Sage login is required.' : 'Unable to verify the logged-in Sage user.' });
 
   try {
-    return response.json(await getBeneficiariesForEntity(parentGenEntityID));
+    return response.json(await getBeneficiariesForEntity(identity.entityID));
   } catch (error) {
     console.error('Beneficiary database query failed:', error.message);
     return response.status(502).json({ message: 'Unable to load beneficiaries from Sage.' });

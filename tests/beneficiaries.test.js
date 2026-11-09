@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { app, authorizeEmployee, resolveLoggedInEntity, getBeneficiariesForEntity, databasePool } from '../server.js';
+import { app, resolveLoggedInEntity, getBeneficiariesForEntity, databasePool } from '../server.js';
 
 const controllerSource = readFileSync(new URL('../../app/components/groupedClaims/controllers/claimCustomController.js', import.meta.url), 'utf8');
 function helpers() {
@@ -30,9 +30,8 @@ test('saved names remain visible without changing the loaded list',()=>{
 test('logged-in user lookup ignores claim applicant and preserves name strings',async()=>{
   context.vm.config.claimUnitInputDisplayItems=[{fieldAlias:'Beneficiary',fieldType:'T'}];
   context.vm.claim={applicantEmployeeID:12};
-  context.authService.authentication.entityID=1950;
   context.$http.get=async(url,options)=>{
-    assert.equal(url,'/api/beneficiaries/current?entityID=1950');
+    assert.equal(url,'/api/beneficiaries/current');
     assert.equal(options.withCredentials,true);
     return {data:[{genEntityID:999,firstName:'Example',lastName:'Person',entityCode:'B1'}]};
   };
@@ -51,25 +50,6 @@ test('unrelated claims do not request beneficiary data',()=>{
   context.$http.get=()=>{throw Error('unexpected request')};
   helpers().loadBeneficiaries();
 });
-test('authorization requires identity and Sage claim permission',async()=>{
-  assert.equal(await authorizeEmployee({headers:{}},12),401);
-  const original=globalThis.fetch;
-  try {
-    globalThis.fetch=async(url,options)=>{
-      assert.equal(url.pathname,'/api/employee/getImpersonationEmployees');
-      assert.equal(options.headers.cookie,'session=test');
-      return new Response(JSON.stringify([{employeeID:12,createClaimsWorkflowItem:true,canStartWorkflow:true}]),{headers:{'content-type':'application/json'}});
-    };
-    assert.equal(await authorizeEmployee({headers:{cookie:'session=test'}},12),200);
-    assert.equal(await authorizeEmployee({headers:{cookie:'session=test'}},13),403);
-    globalThis.fetch=async()=>new Response(JSON.stringify([{employeeID:12,createClaimsWorkflowItem:true,canStartWorkflow:false}]),{headers:{'content-type':'application/json'}});
-    assert.equal(await authorizeEmployee({headers:{cookie:'session=test'}},12),403);
-    globalThis.fetch=async()=>new Response('',{status:401});
-    assert.equal(await authorizeEmployee({headers:{cookie:'session=test'}},12),401);
-    globalThis.fetch=async()=>new Response('<html>Login</html>',{headers:{'content-type':'text/html'}});
-    assert.equal(await authorizeEmployee({headers:{cookie:'session=test'}},12),502);
-  } finally {globalThis.fetch=original;}
-});
 test('HTTP validates entity IDs, protects current-user lookups, and restricts CORS origins',async()=>{
   const server=app.listen(0,'127.0.0.1');
   await new Promise(resolve=>server.once('listening',resolve));
@@ -78,6 +58,7 @@ test('HTTP validates entity IDs, protects current-user lookups, and restricts CO
     for(const id of ['0','-1','abc','1.5','2147483648'])
       assert.equal((await fetch(base+'/api/beneficiaries/'+id)).status,400);
     assert.equal((await fetch(base+'/api/beneficiaries/current')).status,401);
+    assert.equal((await fetch(base+'/api/beneficiaries/current?entityID=780')).status,401);
     const foreignOrigin=await fetch(base+'/api/beneficiaries/current',{headers:{origin:'https://foreign.example'}});
     assert.equal(foreignOrigin.status,401);
     assert.equal(foreignOrigin.headers.get('access-control-allow-origin'),null);
@@ -100,7 +81,7 @@ test('current user identity comes from Sage, never supplied employee or entity I
       assert.equal(options.headers.cookie,'session=test');
       return new Response(JSON.stringify({entityID:1950,employeeID:12}),{headers:{'content-type':'application/json'}});
     };
-    assert.deepEqual(await resolveLoggedInEntity({headers:{cookie:'session=test'},params:{entityID:999}}),{status:200,entityID:1950,employeeID:12});
+    assert.deepEqual(await resolveLoggedInEntity({headers:{cookie:'session=test'},params:{entityID:999}}),{status:200,entityID:1950});
     globalThis.fetch=async()=>new Response(JSON.stringify({employeeID:12}),{headers:{'content-type':'application/json'}});
     assert.deepEqual(await resolveLoggedInEntity({headers:{cookie:'session=test'}}),{status:502});
     globalThis.fetch=async()=>new Response('',{status:401});
@@ -110,13 +91,25 @@ test('current user identity comes from Sage, never supplied employee or entity I
 
 
 test('live Abishai relationship returns Abi, never Abishai himself', {skip: process.env.SAGE_TEST_ABISHAI !== '1'}, async()=>{
+  const originalFetch=globalThis.fetch;
+  const server=app.listen(0,'127.0.0.1');
   try {
+    await new Promise(resolve=>server.once('listening',resolve));
     const rows=await getBeneficiariesForEntity(780);
     assert.ok(rows.some(row=>Number(row.genEntityID)===1950), 'Expected registered beneficiary entity 1950');
     assert.ok(rows.every(row=>Number(row.ownerGenEntityID)===780), 'Every row must belong to Abishai');
     assert.ok(rows.every(row=>Number(row.genEntityID)!==780), 'The employee must not be returned as his own beneficiary');
     assert.ok(rows.every(row=>Number(row.genEntityID)!==1953), 'Workflow entity must not appear as an active beneficiary');
-  } finally {await databasePool.close();}
+    globalThis.fetch=async()=>new Response(JSON.stringify({entityID:780}),{headers:{'content-type':'application/json'}});
+    const response=await originalFetch('http://127.0.0.1:'+server.address().port+'/api/beneficiaries/current',{headers:{cookie:'session=test'}});
+    const currentRows=await response.json();
+    assert.equal(response.status,200);
+    assert.equal(currentRows.length,rows.length);
+  } finally {
+    globalThis.fetch=originalFetch;
+    await new Promise(resolve=>server.close(resolve));
+    await databasePool.close();
+  }
 });
 
 
