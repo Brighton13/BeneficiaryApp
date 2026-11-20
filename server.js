@@ -2,9 +2,18 @@ import express from 'express';
 import sql from 'mssql/msnodesqlv8.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { mountMedicalClaims, requireMedicalClaimsAccess } from './medical-claims.js';
 
 const app = express();
 const port = Number(process.env.PORT || 4179);
+
+mountMedicalClaims(app, sql, getDatabaseConnection);
+app.get('/beneficiary-app/medical-claims', requireMedicalClaimsAccess, (_request, response) => {
+  response.sendFile(path.join(buildDirectory, 'index.html'));
+});
+app.use('/beneficiary-app/medical-claims/api', (_request, response) => {
+  response.set('Cache-Control', 'no-store').status(404).json({ message: 'Medical claims report endpoint not found.' });
+});
 
 app.use((request, response, next) => {
   const requestOrigin = request.headers.origin;
@@ -39,7 +48,10 @@ let databaseConnection;
 
 function getDatabaseConnection() {
   if (!databaseConnection)
-    databaseConnection = databasePool.connect();
+    databaseConnection = databasePool.connect().catch(error => {
+      databaseConnection = undefined;
+      throw error;
+    });
   return databaseConnection;
 }
 

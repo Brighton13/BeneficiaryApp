@@ -1,0 +1,58 @@
+.mc-shell {
+  min-height: 100vh;
+  padding: clamp(16px, 3vw, 44px);
+  background: #f4f6f3;
+}
+.mc-header, .mc-panel { max-width: 1540px; margin: 0 auto 16px; }
+.mc-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding-bottom: 12px;
+}
+.mc-header h1 { font-size: clamp(30px, 4vw, 48px); letter-spacing: -.035em; }
+.mc-header p, .mc-panel-heading p { margin: 7px 0 0; color: #56645e; }
+.mc-header .mc-brand { margin: 0 0 8px; color: var(--green); font-weight: 700; font-size: 13px; }
+.mc-panel {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px;
+}
+.mc-panel h2 { margin: 0; font-size: 20px; }
+.mc-panel-heading, .mc-filters, .mc-actions, .mc-filters form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.mc-panel-heading { justify-content: space-between; align-items: center; margin-bottom: 14px; }
+.mc-panel-heading p, .mc-panel-heading span { font-size: 13px; }
+.mc-filters, .mc-filters form { align-items: end; }
+.mc-filters label { display: grid; gap: 5px; font-size: 13px; font-weight: 700; }
+.mc-filters .mc-checkbox { display: flex; align-items: center; min-height: 38px; }
+.mc-filters :is(input:not([type="checkbox"]), select), .mc-shell button {
+  min-height: 38px;
+  padding: 6px 10px;
+  background: white;
+  color: var(--ink);
+  border: 1px solid #b9c8be;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+}
+.mc-shell button { cursor: pointer; font-weight: 700; }
+.mc-shell button:hover:enabled { border-color: var(--green); }
+.mc-shell button:disabled { opacity: .55; cursor: default; }
+.mc-shell .mc-primary { background: #165c46; color: white; border-color: #165c46; }
+.mc-shell :focus-visible { outline: 2px solid #17684d; outline-offset: 2px; }
+.mc-scroll { overflow-x: auto; }
+.mc-shell table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.mc-shell th, .mc-shell td { text-align: left; padding: 10px 9px; border-bottom: 1px solid #e4ebe5; }
+.mc-shell th { background: #edf3ef; color: #324739; vertical-align: bottom; }
+.mc-shell tbody tr:last-child td { border-bottom: 0; }
+.mc-shell small { display: block; color: #56645e; margin-top: 3px; }
+.mc-shell td.mc-number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mc-shell td.mc-excess { color: #8a4712; font-weight: 700; }
+.mc-detail { scroll-margin-top: 16px; }

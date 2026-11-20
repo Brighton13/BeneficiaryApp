@@ -21,6 +21,31 @@ Build with `npm run build`, then run `npm start` with the SQL environment variab
 
 The Sage medical claim modal loads beneficiaries directly into its existing beneficiary dropdown fields. Selection remains inside the Sage claim screen; no separate beneficiary modal is opened.
 
+## Medical claims reporting
+
+Run `npm run build` and `npm start` with the existing SQL connection settings.
+Open `/beneficiary-app/medical-claims` on the app server. In a same-origin
+deployment, route that page and its `/api` subpath to the Node server.
+The production page prompts for the reporting credentials. For local
+dashboard testing, use the Node server URL after building.
+
+Set `MEDICAL_CLAIMS_REPORT_USER` and `MEDICAL_CLAIMS_REPORT_PASSWORD` in the
+Node service environment. Access is disabled until both are set. Use a
+strong dedicated password, HTTPS on the public-facing route, and a SQL
+service identity with SELECT access to the report tables. The reporting
+credential grants access across all companies in the connected database.
+Supply it only to users authorized to review that scope.
+
+The selected date identifies the submission month. The report uses payslip-linked
+MED001 claim lines and groups them by employee and configured medical service.
+Usage is the lower of the bill and the stored claim entitlement. Excess is
+the positive difference between the bill and the entitlement, summed per claim.
+Employee and employer contributions are shown using the stored Sage values.
+When per-claim entitlements vary, see the individual amounts in the transactions.
+Reconcile excess amounts against Payroll loan postings before using them for
+deductions. The report never posts loans.
+Summary and transaction CSVs open in Excel.
+
 ## Available beneficiary data
 
 The Node query selects active `GenEntityRel` beneficiary links directly by `ParentGenEntityID`, then joins both parent and beneficiary entities. It returns parent name, beneficiary name, entity code, relationship type ID, emergency-contact flag, status, email, and phone numbers. The provided schema does not identify a beneficiary percentage column or a relationship-type description table, so those details are not included yet. The parent entity ID is checked against a server-side allowlist; replace that development guard with authenticated Sage identity and entity-level authorization before deployment.

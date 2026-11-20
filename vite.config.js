@@ -9,6 +9,7 @@ export default defineConfig({
     strictPort: true,
     allowedHosts: ['mupuma-7', '192.168.100.219'],
     proxy: {
+      '/beneficiary-app/medical-claims/api': process.env.BENEFICIARY_API_BASE_URL || `http://127.0.0.1:${process.env.BENEFICIARY_API_PORT || process.env.PORT || 4179}`,
       '/api/beneficiaries': process.env.BENEFICIARY_API_BASE_URL || `http://127.0.0.1:${process.env.BENEFICIARY_API_PORT || process.env.PORT || 4179}`
     }
   }
