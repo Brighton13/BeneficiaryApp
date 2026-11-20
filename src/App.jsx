@@ -8,17 +8,16 @@ const parentOrigin = (() => {
   }
 })();
 
-const initialParentEntityId = new URLSearchParams(window.location.search).get('parentGenEntityID')
-  || new URLSearchParams(window.location.search).get('employeeId');
+const initialParentEntityId = new URLSearchParams(window.location.search).get('employeeId')
+  || new URLSearchParams(window.location.search).get('parentGenEntityID');
 const integrationToken = new URLSearchParams(window.location.search).get('token');
-const isEmbedded = window.parent !== window;
 
 function beneficiaryName(beneficiary) {
   return beneficiary.displayName || [beneficiary.firstName, beneficiary.lastName].filter(Boolean).join(' ') || 'Unnamed beneficiary';
 }
 
 export default function App() {
-  const [parentEntityId, setParentEntityId] = useState(isEmbedded ? '' : initialParentEntityId || '');
+  const [parentEntityId, setParentEntityId] = useState(initialParentEntityId || '');
   const [parentName, setParentName] = useState('');
   const [beneficiaries, setBeneficiaries] = useState([]);
   const [selectedIds, setSelectedIds] = useState([]);
@@ -32,7 +31,7 @@ export default function App() {
         return;
 
       if (event.data.type === 'beneficiary-picker-init' && event.data.token === integrationToken)
-        setParentEntityId('current');
+        setParentEntityId(String(event.data.employeeID || event.data.parentGenEntityID || ''));
     }
 
     window.addEventListener('message', receiveMessage);
@@ -51,11 +50,7 @@ export default function App() {
     setError('');
     setSelectedIds([]);
 
-    const endpoint = parentEntityId === 'current'
-      ? '/api/beneficiaries/current'
-      : `/api/beneficiaries/${encodeURIComponent(parentEntityId)}`;
-
-    fetch(endpoint, {
+    fetch(`/api/beneficiaries/${encodeURIComponent(parentEntityId)}`, {
       credentials: 'include',
       signal: controller.signal
     })
