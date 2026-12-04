@@ -35,7 +35,7 @@ app.use((request, response, next) => {
 const directory = path.dirname(fileURLToPath(import.meta.url));
 const buildDirectory = path.join(directory, 'dist');
 const databasePool = new sql.ConnectionPool({
-  server: process.env.SAGE_SQL_SERVER || 'MUPUMA-7\\MSSQLSERVER2',
+  server: process.env.SAGE_SQL_SERVER || 'DESKTOP-2IVUK8T\\DEVELOPMENTS',
   database: process.env.SAGE_SQL_DATABASE || 'NPAHRM',
   driver: 'msnodesqlv8',
   options: {
