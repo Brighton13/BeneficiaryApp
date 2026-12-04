@@ -36,7 +36,8 @@ service identity with SELECT access to the report tables. The reporting
 credential grants access across all companies in the connected database.
 Supply it only to users authorized to review that scope.
 
-The selected date identifies the submission month. The report uses payslip-linked
+Select Month and a date within it, or Year and a calendar year, then click Load.
+The report uses payslip-linked
 MED001 claim lines and groups them by employee and configured medical service.
 Usage is the lower of the bill and the stored claim entitlement. Excess is
 the positive difference between the bill and the entitlement, summed per claim.

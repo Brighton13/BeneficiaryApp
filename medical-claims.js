@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 
 const digest = value => createHash('sha256').update(value).digest();
 
@@ -19,23 +19,28 @@ export function requireMedicalClaimsAccess(request, response, next) {
 }
 
 export function mountMedicalClaims(app, sql, getDatabaseConnection) {
+  const statement = readFileSync(new URL('./medical-claims.sql', import.meta.url), 'utf8');
+
   app.get('/beneficiary-app/medical-claims/api', requireMedicalClaimsAccess, async (request, response) => {
     const date = request.query.cycleDate;
+    const period = request.query.period ?? 'month';
     const id = request.query.row === undefined ? null : Number(request.query.row);
+    if (period !== 'month' && period !== 'year')
+      return response.status(400).json({ message: 'Select a monthly or yearly reporting period.' });
     if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date))
       return response.status(400).json({ message: 'Select a valid reporting date.' });
     const parsed = new Date(date);
     if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date ||
-        date < '1753-01-01' || date > '9999-11-30')
+        date < '1753-01-01' || date > (period === 'year' ? '9998-12-31' : '9999-11-30'))
       return response.status(400).json({ message: 'Select a valid reporting date.' });
     if (id !== null && (!Number.isInteger(id) || id <= 0 || id > 2147483647))
       return response.status(400).json({ message: 'Invalid report row.' });
 
     try {
-      const statement = await readFile(new URL('./medical-claims.sql', import.meta.url), 'utf8');
       const pool = await getDatabaseConnection();
       const result = await pool.request()
         .input('cycleDate', sql.Date, parsed)
+        .input('fullYear', sql.Bit, period === 'year')
         .input('reportId', sql.Int, id)
         .query(statement);
       return response.json(result.recordset);

@@ -1,7 +1,7 @@
 SET NOCOUNT ON;
 
-DECLARE @monthStart date = DATEFROMPARTS(YEAR(@cycleDate), MONTH(@cycleDate), 1);
-DECLARE @nextMonth date = DATEADD(month, 1, @monthStart);
+DECLARE @periodStart date = DATEFROMPARTS(YEAR(@cycleDate), CASE WHEN @fullYear = 1 THEN 1 ELSE MONTH(@cycleDate) END, 1);
+DECLARE @periodEnd date = DATEADD(month, CASE WHEN @fullYear = 1 THEN 12 ELSE 1 END, @periodStart);
 
 WITH sourceClaims AS (
   SELECT claim.ClaimID, claim.ReceiptNumber, header.DateSubmitted,
@@ -36,7 +36,7 @@ WITH sourceClaims AS (
   ) fields
   LEFT JOIN dbo.LookupItem service ON service.LookupItemID = fields.serviceId
   WHERE claimType.Code = 'MED001'
-    AND header.DateSubmitted >= @monthStart AND header.DateSubmitted < @nextMonth
+    AND header.DateSubmitted >= @periodStart AND header.DateSubmitted < @periodEnd
     AND header.PayslipID IS NOT NULL AND header.PayslipLineID IS NOT NULL
 )
 SELECT *,
@@ -61,7 +61,8 @@ ELSE
 BEGIN
   SELECT reportId AS id, EmployeeCode AS employeeCode, DisplayName AS employeeName,
     CompanyCode AS company, CompanyCCY AS currency, COALESCE(serviceDescription, 'Unspecified') AS claimType,
-    CONVERT(char(7), @monthStart, 126) AS reportMonth,
+    CASE WHEN @fullYear = 0 THEN CONVERT(char(7), @periodStart, 126) END AS reportMonth,
+    YEAR(@periodStart) AS reportYear,
     CASE WHEN COUNT(entitlement) = COUNT(*) AND MIN(entitlement) = MAX(entitlement) THEN MAX(entitlement) END AS threshold,
     CASE WHEN COUNT(bill) = COUNT(*) THEN SUM(bill) END AS claimed,
     CASE WHEN COUNT(used) = COUNT(*) THEN SUM(used) END AS used,

@@ -18,8 +18,8 @@ const money = new Intl.NumberFormat('en', { minimumFractionDigits: 2, maximumFra
 const format = value => value == null ? '—' : money.format(value);
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Johannesburg' }).format(new Date());
 
-async function loadReport(cycleDate, signal, row) {
-  const params = new URLSearchParams({ cycleDate });
+async function loadReport(cycleDate, period, signal, row) {
+  const params = new URLSearchParams({ cycleDate, period });
   if (row) params.set('row', row);
   const response = await fetch('/beneficiary-app/medical-claims/api?' + params, { signal });
   if (!response.headers.get('content-type')?.includes('application/json'))
@@ -46,23 +46,23 @@ function downloadCsv(name, fields, rows) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function useReport(cycleDate, row, retry) {
+function useReport(cycleDate, period, row, retry) {
   const [result, setResult] = useState(null);
   useEffect(() => {
     const controller = new AbortController();
-    loadReport(cycleDate, controller.signal, row).then(
-      rows => { if (!controller.signal.aborted) setResult({ cycleDate, retry, rows }); },
-      error => { if (!controller.signal.aborted) setResult({ cycleDate, retry, error: error.message }); }
+    loadReport(cycleDate, period, controller.signal, row).then(
+      rows => { if (!controller.signal.aborted) setResult({ cycleDate, period, retry, rows }); },
+      error => { if (!controller.signal.aborted) setResult({ cycleDate, period, retry, error: error.message }); }
     );
     return () => controller.abort();
-  }, [cycleDate, row, retry]);
-  return result?.cycleDate === cycleDate && result.retry === retry ? result : null;
+  }, [cycleDate, period, row, retry]);
+  return result?.cycleDate === cycleDate && result.period === period && result.retry === retry ? result : null;
 }
 
-function Transactions({ row, cycleDate, close }) {
+function Transactions({ row, cycleDate, period, exportPeriod, reportFields, close }) {
   const [retry, setRetry] = useState(0);
   const heading = useRef(null);
-  const result = useReport(cycleDate, row.id, retry);
+  const result = useReport(cycleDate, period, row.id, retry);
   const rows = result?.rows ?? [];
   useEffect(() => { heading.current.focus(); }, []);
 
@@ -70,8 +70,8 @@ function Transactions({ row, cycleDate, close }) {
     <div className="mc-panel-heading">
       <div><h2 id="medical-transactions" ref={heading} tabIndex={-1}>Claim transactions</h2><p>{row.employeeName} · {row.claimType} · {row.currency}</p></div>
       <div className="mc-actions">
-        <button disabled={!rows.length} onClick={() => downloadCsv('medical-claim-transactions-' + cycleDate,
-          [...summaryFields.slice(0, 6), ...detailFields], rows.map(claim => ({ ...row, ...claim })))}>Export transactions</button>
+        <button disabled={!rows.length} onClick={() => downloadCsv('medical-claim-transactions-' + exportPeriod,
+          [...reportFields.slice(0, 6), ...detailFields], rows.map(claim => ({ ...row, ...claim })))}>Export transactions</button>
         <button onClick={close}>Close</button>
       </div>
     </div>
@@ -98,13 +98,20 @@ function Filter({ label, value, onChange, options }) {
 export default function MedicalClaims() {
   const [cycleDate, setCycleDate] = useState(today);
   const [draftDate, setDraftDate] = useState(cycleDate);
+  const [period, setPeriod] = useState('month');
+  const [draftPeriod, setDraftPeriod] = useState(period);
+  const [draftYear, setDraftYear] = useState(cycleDate.slice(0, 4));
   const [search, setSearch] = useState('');
   const [company, setCompany] = useState('');
   const [claimType, setClaimType] = useState('');
   const [excessOnly, setExcessOnly] = useState(false);
   const [selected, setSelected] = useState(null);
   const [retry, setRetry] = useState(0);
-  const result = useReport(cycleDate, null, retry);
+  const result = useReport(cycleDate, period, null, retry);
+  const exportPeriod = period === 'year' ? cycleDate.slice(0, 4) : cycleDate;
+  const reportFields = period === 'year'
+    ? summaryFields.map(field => field[0] === 'reportMonth' ? ['reportYear', 'Submission year'] : field)
+    : summaryFields;
   const rows = result?.rows ?? [];
   const options = field => [...new Set(rows.map(row => row[field]))].sort();
   const term = search.trim().toLowerCase();
@@ -121,7 +128,7 @@ export default function MedicalClaims() {
       <div><p className="mc-brand">Sage People / Payroll reporting</p><h1>Medical claims</h1>
         <p>Track benefit usage and amounts above entitlement by medical service.</p></div>
       <button className="mc-primary" disabled={!filtered.length}
-        onClick={() => downloadCsv('medical-claims-summary-' + cycleDate, summaryFields, filtered)}>Export summary CSV</button>
+        onClick={() => downloadCsv('medical-claims-summary-' + exportPeriod, reportFields, filtered)}>Export summary CSV</button>
     </header>
     <section className="mc-panel" aria-label="Report filters">
       <div className="mc-filters">
@@ -130,11 +137,19 @@ export default function MedicalClaims() {
           setSelected(null);
           setCompany('');
           setClaimType('');
-          setCycleDate(draftDate);
+          setPeriod(draftPeriod);
+          setCycleDate(draftPeriod === 'year' ? Number(draftYear) + '-01-01' : draftDate);
           setRetry(retry + 1);
         }}>
-          <label>Month includes<input required type="date" min="1753-01-01" max="9999-11-30" value={draftDate}
-            onChange={event => setDraftDate(event.target.value)} /></label>
+          <label>Report period<select value={draftPeriod} onChange={event => setDraftPeriod(event.target.value)}>
+            <option value="month">Month</option>
+            <option value="year">Year</option>
+          </select></label>
+          {draftPeriod === 'year'
+            ? <label>Year<input required type="number" min="1753" max="9998" step="1" value={draftYear}
+              onChange={event => setDraftYear(event.target.value)} /></label>
+            : <label>Month includes<input required type="date" min="1753-01-01" max="9999-11-30" value={draftDate}
+              onChange={event => setDraftDate(event.target.value)} /></label>}
           <button>Load</button>
         </form>
         <label>Employee<input type="search" placeholder="Name or employee code" value={search}
@@ -148,12 +163,12 @@ export default function MedicalClaims() {
     <section className="mc-panel" aria-labelledby="medical-usage">
       <div className="mc-panel-heading">
         <div><h2 id="medical-usage">Benefit usage</h2>
-          <p>Includes payslip-linked claims submitted in the selected month. Amounts above entitlement are calculated per claim. Verify loan postings in Payroll.</p></div>
+          <p>Includes payslip-linked claims submitted in {cycleDate.slice(0, period === 'year' ? 4 : 7)}. Amounts above entitlement are calculated per claim. Verify loan postings in Payroll.</p></div>
         {result?.rows && <span role="status">{filtered.length} of {rows.length} rows</span>}
       </div>
       {!result && <p role="status">Loading medical claims…</p>}
       {result?.error && <p role="alert">{result.error} <button onClick={() => setRetry(retry + 1)}>Retry</button></p>}
-      {result?.rows && !filtered.length && <p role="status">{rows.length ? 'No rows match these filters.' : 'No payslip-linked medical claims were submitted this month.'}</p>}
+      {result?.rows && !filtered.length && <p role="status">{rows.length ? 'No rows match these filters.' : 'No payslip-linked medical claims were submitted in the selected ' + period + '.'}</p>}
       {filtered.length > 0 && <div className="mc-scroll"><table>
         <thead><tr>{['Employee', 'Service type', 'Currency', 'Entitlement per claim',
           'Total billed', 'Applied to entitlement', 'Above entitlement', 'Employee contribution', 'Employer contribution', 'Transactions']
@@ -169,6 +184,7 @@ export default function MedicalClaims() {
         </tr>)}</tbody>
       </table></div>}
     </section>
-    {activeRow && <Transactions key={activeRow.id} row={activeRow} cycleDate={cycleDate} close={() => setSelected(null)} />}
+    {activeRow && <Transactions key={activeRow.id} row={activeRow} cycleDate={cycleDate} period={period}
+      exportPeriod={exportPeriod} reportFields={reportFields} close={() => setSelected(null)} />}
   </main>;
 }
