@@ -91,4 +91,36 @@ An edited calculation requires the affected deductions to be reviewed again.
 The Payroll deductions view exports reviewed lines for the selected employee
 and year, one per claim and beneficiary. Use the claim ID and beneficiary ID
 together to reconcile rows before importing or processing them in payroll.
-Direct posting to Sage Payroll requires a supported loan posting integration.
+Direct posting creates one recurring Sage loan per selected approved recovery. It
+uses the employee's open, unlocked pay run and a free configured Medical Scheme
+Advance deduction line. The payroll reference prevents duplicate loans, and
+MedicalClaims.PayrollPosting records the verified Sage username and the loan
+details. Payslip calculation and finalization stay in Sage Payroll.
+
+Posting is available in NPAHRM_MedicalLoanTest. Production defaults to NPAHRM;
+set SAGE_MEDICAL_PAYROLL_PRODUCTION_DATABASE to override the exact database name.
+Live posting requires an active Sage account with People Online HR and a
+province role, an ESS role, and Sage access to the employee. The service SQL
+identity needs read access to the required Security role tables. Apply the schema update, grant the service SQL identity narrowly
+scoped payroll access (including INSERT on Payroll.PayslipSavingLoanDef and
+MedicalClaims.PayrollPosting), then restart Node. The UI explicitly labels the
+live payroll confirmation.
+
+## Leave Notification Settings (LNS)
+
+Sage HR users can open **LNS** to manage the settings for their own company.
+Configure the Node service with `SAGE_LEAVE_SMTP_HOST`, `SAGE_LEAVE_SMTP_FROM`
+and, where necessary, `SAGE_LEAVE_SMTP_PORT` (defaults to 587) plus
+`SAGE_LEAVE_SMTP_USER` and `SAGE_LEAVE_SMTP_PASSWORD`. Port 465 uses implicit
+TLS. Other ports require STARTTLS. Restart the service after configuring SMTP,
+then enable delivery per company in LNS.
+
+Apply `leave-notifications-schema.sql` to the connected Sage database. The
+service needs read access to the listed Sage workflow, employee, leave and
+security tables, and write access to the LeaveNotifications extension tables.
+The worker checks for newly finalized leave approvals every minute. Earlier
+approvals and leave cancellations are outside the notification workflow
+scope. Each recipient gets a separate PDF email. Pending deliveries stop when
+notifications are disabled. Ambiguous SMTP outcomes are held in `review`
+status so the service does not automatically resend a message the relay may
+already have accepted.

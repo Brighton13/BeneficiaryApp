@@ -12,6 +12,10 @@ CREATE TABLE MedicalClaims.ServiceRule (
     PRIMARY KEY (CompanyID, ServiceID, EffectiveDate)
 );
 
+IF COL_LENGTH('MedicalClaims.ServiceRule', 'IsActive') IS NULL
+ALTER TABLE MedicalClaims.ServiceRule ADD IsActive bit NOT NULL
+    CONSTRAINT DF_MedicalClaims_ServiceRule_IsActive DEFAULT (1);
+
 IF OBJECT_ID('MedicalClaims.Allocation', 'U') IS NULL
 CREATE TABLE MedicalClaims.Allocation (
     ClaimID int NOT NULL,
@@ -31,4 +35,35 @@ CREATE TABLE MedicalClaims.Deduction (
     PRIMARY KEY (ClaimID, BeneficiaryID),
     CHECK (AmountCents >= 0 AND AmountCents <= CalculatedCents),
     FOREIGN KEY (ClaimID, BeneficiaryID) REFERENCES MedicalClaims.Allocation (ClaimID, BeneficiaryID)
+);
+
+
+IF COL_LENGTH('MedicalClaims.Deduction', 'MonthlyCents') IS NULL
+ALTER TABLE MedicalClaims.Deduction ADD MonthlyCents bigint NULL;
+
+IF COL_LENGTH('MedicalClaims.Deduction', 'StartDate') IS NULL
+ALTER TABLE MedicalClaims.Deduction ADD StartDate date NULL;
+GO
+
+IF OBJECT_ID('MedicalClaims.CK_Deduction_Instalment', 'C') IS NULL
+ALTER TABLE MedicalClaims.Deduction ADD CONSTRAINT CK_Deduction_Instalment CHECK (
+    (MonthlyCents IS NULL AND StartDate IS NULL) OR
+    (MonthlyCents IS NOT NULL AND StartDate IS NOT NULL AND MonthlyCents > 0 AND MonthlyCents <= AmountCents)
+);
+
+
+IF OBJECT_ID('MedicalClaims.PayrollPosting', 'U') IS NULL
+CREATE TABLE MedicalClaims.PayrollPosting (
+    ClaimID int NOT NULL,
+    BeneficiaryID int NOT NULL,
+    EmployeeID int NOT NULL,
+    LoanID int NOT NULL UNIQUE,
+    Reference varchar(35) NOT NULL UNIQUE,
+    RecoveryCents bigint NOT NULL,
+    MonthlyCents bigint NOT NULL,
+    StartDate date NOT NULL,
+    PostedBy varchar(32) NOT NULL,
+    PostedAt datetime2 NOT NULL DEFAULT SYSUTCDATETIME(),
+    PRIMARY KEY (ClaimID, BeneficiaryID),
+    CHECK (MonthlyCents > 0 AND MonthlyCents <= RecoveryCents)
 );

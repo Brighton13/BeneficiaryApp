@@ -15,11 +15,12 @@ export function calculateClaims(claims, allocations, rules) {
     const lines = allocationsByClaim.get(claim.id) || [];
     const bill = claim.billCents === null ? null : Number(claim.billCents);
     const allocated = lines.reduce((total, line) => total + Number(line.amountCents), 0);
-    const rule = rules.find(item => item.serviceId === claim.serviceId && item.effectiveDate <= claim.date);
+    const version = rules.find(item => item.serviceId === claim.serviceId && item.effectiveDate <= claim.date);
+    const rule = version?.active === false ? undefined : version;
     const recordedNames = [claim.name1, claim.name2, claim.name3, claim.name4, claim.name5].filter(Boolean);
     const reasons = [];
     if (!claim.payrollLinked) reasons.push('Awaiting payroll-linked Sage claim');
-    if (!rule) reasons.push('No entitlement rule for the claim date');
+    if (!rule) reasons.push(version ? 'Entitlement inactive on the claim date' : 'No entitlement rule for the claim date');
     const fullyAllocated = Number.isSafeInteger(bill) && bill > 0 && allocated === bill;
     if (!fullyAllocated)
       reasons.push(recordedNames.length ? 'Allocate the full medical bill' : 'Beneficiary missing');

@@ -5,10 +5,13 @@ import { fileURLToPath } from 'node:url';
 import { mountMedicalClaims, requireMedicalClaimsAccess } from './medical-claims.js';
 
 import { mountSageMedicalClaims } from './sage-medical-api.js';
+import { mountLeaveNotificationSettings } from './leave-notification-settings.js';
+import { startLeaveNotifications } from './leave-notification-worker.js';
 
 const app = express();
 const port = Number(process.env.PORT || 4179);
 
+mountLeaveNotificationSettings(app, sql, getDatabaseConnection);
 mountSageMedicalClaims(app, sql, getDatabaseConnection);
 mountMedicalClaims(app, sql, getDatabaseConnection);
 app.get('/beneficiary-app/medical-claims', requireMedicalClaimsAccess, (_request, response) => {
@@ -71,7 +74,7 @@ app.get('/api/beneficiaries/:employeeId', async (request, response) => {
       .input('employeeId', sql.Int, employeeId)
       .query(`
         SELECT TOP (1) GenEntityID
-        FROM [NPAHRM].[Employee].[Employee]
+        FROM [Employee].[Employee]
         WHERE EmployeeID = @employeeId
       `);
 
@@ -97,10 +100,10 @@ app.get('/api/beneficiaries/:employeeId', async (request, response) => {
           beneficiary.WorkNumber AS workNumber,
           relationship.EmergencyContact AS emergencyContact,
           beneficiary.Status AS status
-        FROM [NPAHRM].[Entity].[GenEntityRel] AS relationship
-        INNER JOIN [NPAHRM].[Entity].[GenEntity] AS parentEntity
+        FROM [Entity].[GenEntityRel] AS relationship
+        INNER JOIN [Entity].[GenEntity] AS parentEntity
           ON parentEntity.GenEntityID = relationship.ParentGenEntityID
-        INNER JOIN [NPAHRM].[Entity].[GenEntity] AS beneficiary
+        INNER JOIN [Entity].[GenEntity] AS beneficiary
           ON beneficiary.GenEntityID = relationship.ChildGenEntityID
         WHERE relationship.ParentGenEntityID = @parentGenEntityID
           AND relationship.Beneficiary = 1
@@ -119,6 +122,8 @@ app.use('/beneficiary-app', express.static(buildDirectory));
 app.get('/beneficiary-app/*', (_request, response) => {
   response.sendFile(path.join(buildDirectory, 'index.html'));
 });
+
+startLeaveNotifications(sql, getDatabaseConnection);
 
 app.listen(port, () => {
   console.log(`Beneficiary app server listening on port ${port}`);

@@ -85,3 +85,18 @@ test('a bill without a named beneficiary uses the shared employee cap and does n
   const tighter = calculateClaims(claims, lines, [{ ...rules[0], limitCents: 60000 }]);
   assert.equal(tighter[2].lines[0].excessCents, 7000);
 });
+
+test('inactive rule versions stop usage until reactivation while preserving earlier usage', () => {
+  const active = rule(10, 'beneficiary', 10000);
+  const off = { ...active, effectiveDate: '2026-02-01', active: false };
+  const backOn = { ...active, effectiveDate: '2026-03-01', active: true };
+  const claims = [claim(1, 10), { ...claim(2, 10), date: '2026-02-10' },
+    { ...claim(3, 10), date: '2026-03-10' }];
+  const result = calculateClaims(claims, [allocation(1, 1), allocation(2, 1), allocation(3, 1)],
+    [backOn, off, active]);
+  assert.equal(result[0].lines[0].usedCents, 8000);
+  assert.match(result[1].reasons.join(), /inactive/);
+  assert.equal(result[1].lines[0].calculatedCents, undefined);
+  assert.equal(result[2].lines[0].usedCents, 2000);
+  assert.equal(result[2].lines[0].excessCents, 6000);
+});
