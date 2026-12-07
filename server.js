@@ -4,9 +4,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mountMedicalClaims, requireMedicalClaimsAccess } from './medical-claims.js';
 
+import { mountSageMedicalClaims } from './sage-medical-api.js';
+
 const app = express();
 const port = Number(process.env.PORT || 4179);
 
+mountSageMedicalClaims(app, sql, getDatabaseConnection);
 mountMedicalClaims(app, sql, getDatabaseConnection);
 app.get('/beneficiary-app/medical-claims', requireMedicalClaimsAccess, (_request, response) => {
   response.sendFile(path.join(buildDirectory, 'index.html'));

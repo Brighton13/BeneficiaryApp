@@ -50,3 +50,45 @@ Summary and transaction CSVs open in Excel.
 ## Available beneficiary data
 
 The Node query selects active `GenEntityRel` beneficiary links directly by `ParentGenEntityID`, then joins both parent and beneficiary entities. It returns parent name, beneficiary name, entity code, relationship type ID, emergency-contact flag, status, email, and phone numbers. The provided schema does not identify a beneficiary percentage column or a relationship-type description table, so those details are not included yet. The parent entity ID is checked against a server-side allowlist; replace that development guard with authenticated Sage identity and entity-level authorization before deployment.
+
+## Medical Claims inside Sage
+
+The **Medical Claims** menu is available in Self Service and People Online. Its
+Angular pages use the Sage session. The existing beneficiary picker and
+standalone medical claims report keep their existing routes.
+
+1. Apply `sage-medical-schema.sql` to the Sage database with SQLCMD or SSMS. Give
+   the service identity SELECT access to the source tables and SELECT, INSERT,
+   UPDATE and DELETE access to the three extension tables as required by their
+   operations.
+2. The Sage IIS application serves `SageMedicalClaims.ashx` and forwards
+   requests to the existing Node service on loopback. Set
+   `SageMedicalClaimsService` in `Web.config` if Node uses a different port.
+   The browser must use the same hostname that owns the Sage session cookie.
+   For deployments outside the local Sage environment, set
+   `SAGE_MEDICAL_SAGE_API` to the trusted Sage API base URL and
+   `SAGE_MEDICAL_ORIGIN` to the browser-facing origin without a trailing slash.
+   Multiple trusted origins can be comma-separated. Restart Node after deploying.
+3. Verify with a Self Service account and a People Online account. The service
+   checks Sage's employee access list on every request, and requires Sage's
+   People Online role to change company rules, allocate claims and review
+   deductions. Confirm access with the intended company and employee scopes.
+
+Enter effective-dated service rules for each company. The selected employee
+determines the company. Limits reset each calendar year, based on claim
+submission date. A rule version carries forward amounts already used within
+that year. A blank limit means unlimited entitlement. The employee share
+applies to excess, with the remainder assigned to the employer.
+
+Claims appear from Sage as soon as their submission date is recorded.
+A unique beneficiary name on a single-beneficiary claim is matched automatically. Reviewers allocate bills with multiple or unmatched beneficiaries. The claim uses
+entitlement when linked to a payslip in Sage. Claims use entitlement in
+submission order, with claim ID breaking timestamp ties. Multiple beneficiaries
+on the same claim use a shared cap in beneficiary ID order. An unresolved
+earlier payroll-linked claim blocks later calculations for that service.
+An edited calculation requires the affected deductions to be reviewed again.
+
+The Payroll deductions view exports reviewed lines for the selected employee
+and year, one per claim and beneficiary. Use the claim ID and beneficiary ID
+together to reconcile rows before importing or processing them in payroll.
+Direct posting to Sage Payroll requires a supported loan posting integration.
