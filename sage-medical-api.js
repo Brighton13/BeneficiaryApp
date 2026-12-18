@@ -203,18 +203,43 @@ export function mountSageMedicalClaims(app, sql, getDatabaseConnection) {
       claims: calculateClaims(claims, allocations, rules) };
   }
 
-  function selection(request, session) {
+  async function searchDirectory(session, field, text) {
+    const records = await session.sage('api/employee/getAllEmployeesFilter/' + field + '/' + encodeURIComponent(text) + '/none');
+    if (!Array.isArray(records)) fail(502, 'Sage returned an unexpected employee directory response.');
+    return records;
+  }
+
+  function validSearch(text) {
+    return typeof text === 'string' && text.length > 0 && text.length <= 100 &&
+      !/[\x00-\x1f\x7f/\\]/.test(text) && !/^\.+$/.test(text);
+  }
+
+  async function selection(request, session) {
     const employeeId = Number(request.params.employeeId);
     const year = Number(request.params.year);
-    if (!session.employees.some(employee => employee.id === employeeId))
-      fail(403, 'Sage did not grant access to this employee.');
     if (!Number.isInteger(year) || year < 1753 || year > 9998) fail(400, 'Select a valid year.');
+    let authorized = id(employeeId) && session.employees.some(employee => employee.id === employeeId);
+    if (!authorized && id(employeeId) && session.canReview) {
+      const pool = await getDatabaseConnection();
+      const { recordset: [employee] } = await new sql.Request(pool).input('employeeId', sql.Int, employeeId)
+        .query('SELECT EmployeeCode AS code FROM Employee.Employee WHERE EmployeeID = @employeeId;');
+      const code = employee?.code?.trim();
+      if (validSearch(code)) {
+        try {
+          const directory = await searchDirectory(session, 'employeeCode', code);
+          authorized = directory.some(row => Number(row.employeeID ?? row.id) === employeeId);
+        } catch (error) {
+          if (error.status !== 403) throw error;
+        }
+      }
+    }
+    if (!authorized) fail(403, 'Sage did not grant access to this employee.');
     return { employeeId, year };
   }
 
   async function write(request, session, operation) {
     if (!session.canReview) fail(403, 'A Sage People Online role is required.');
-    const { employeeId, year } = selection(request, session);
+    const { employeeId, year } = await selection(request, session);
     const transaction = new sql.Transaction(await getDatabaseConnection());
     await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
     try {
@@ -238,6 +263,21 @@ export function mountSageMedicalClaims(app, sql, getDatabaseConnection) {
     response.json({ employees, canReview, directoryRestricted });
   }));
 
+  router.get('/employee-search', route(async (request, response, session) => {
+    if (!session.canReview) fail(403, 'A Sage People Online role is required.');
+    const text = typeof request.query.q === 'string' ? request.query.q.trim() : '';
+    if (!validSearch(text) || text.length < 2) fail(400, 'Enter at least two letters or digits.');
+    const rows = await searchDirectory(session, 'searchAllFields', text);
+    const matches = new Map();
+    for (const row of rows) {
+      const employeeId = Number(row.employeeID ?? row.id);
+      const code = row.employeeCode;
+      const name = row.displayName || row.employeeName || row.fullName || code;
+      if (id(employeeId) && name) matches.set(employeeId, { id: employeeId, name, code });
+    }
+    response.json([...matches.values()].slice(0, 100));
+  }, { useHrDirectory: false }));
+
   router.get('/beneficiaries/:employeeId', route(async (request, response, session) => {
     const employeeId = Number(request.params.employeeId);
     if (!session.employees.some(employee => employee.id === employeeId))
@@ -260,7 +300,7 @@ export function mountSageMedicalClaims(app, sql, getDatabaseConnection) {
 
   const ledgerPath = '/:employeeId/:year';
   router.get(ledgerPath, route(async (request, response, session) => {
-    const { employeeId, year } = selection(request, session);
+    const { employeeId, year } = await selection(request, session);
     const connection = await getDatabaseConnection();
     const ledger = await load(connection, employeeId, year);
     ledger.payrollTarget = payrollTarget(ledger.employee.databaseName);
@@ -294,7 +334,7 @@ export function mountSageMedicalClaims(app, sql, getDatabaseConnection) {
         new Set(lines.map(line => line.claimId + ':' + line.beneficiaryId)).size !== lines.length)
       fail(400, 'Select up to ten distinct claim lines to post.');
     if (!session.canReview) fail(403, 'A Sage People Online role is required.');
-    const { employeeId } = selection(request, session);
+    const { employeeId } = await selection(request, session);
     const actor = await payrollActor(session);
     if (!actor) fail(403, 'The Sage user could not be verified for payroll posting.');
 

@@ -36,26 +36,34 @@ export async function leavePdf(details) {
   return Buffer.concat(chunks);
 }
 
+function smtpSettings() {
+  return {
+    host: process.env.SAGE_LEAVE_SMTP_HOST || 'smtp.gmail.com',
+    port: Number(process.env.SAGE_LEAVE_SMTP_PORT || 465),
+    from: process.env.SAGE_LEAVE_SMTP_FROM || 'brightonbanda13@gmail.com',
+    user: process.env.SAGE_LEAVE_SMTP_USER || "brightonbanda13@gmail.com",
+    password: process.env.SAGE_LEAVE_SMTP_PASSWORD || "tswk aufu lkep qpcs"
+  };
+}
+
 let transport;
 export function mailConfigured() {
-  return Boolean(process.env.SAGE_LEAVE_SMTP_HOST && emailAddress(process.env.SAGE_LEAVE_SMTP_FROM) &&
-    (Boolean(process.env.SAGE_LEAVE_SMTP_USER) === Boolean(process.env.SAGE_LEAVE_SMTP_PASSWORD)));
+  const { host, from, user, password } = smtpSettings();
+  return Boolean(host && emailAddress(from) && Boolean(user) === Boolean(password));
 }
 
 export async function deliverApproval(recipient, details) {
+  const { host, port, from, user, password } = smtpSettings();
   if (!transport) {
-    const port = Number(process.env.SAGE_LEAVE_SMTP_PORT || 465);
     transport = nodemailer.createTransport({
-      host: process.env.SAGE_LEAVE_SMTP_HOST || 'smtp.gmail.com', port, secure: port === 465, requireTLS: port !== 465,
+      host, port, secure: port === 465, requireTLS: port !== 465,
       connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 30000,
-      auth: process.env.SAGE_LEAVE_SMTP_USER || "brightonbanda13@gmail.com" ? {
-        user: process.env.SAGE_LEAVE_SMTP_USER, pass: process.env.SAGE_LEAVE_SMTP_PASSWORD || "tswk aufu lkep qpcs"
-      } : undefined
+      auth: user ? { user, pass: password } : undefined
     });
   }
   const pdf = await leavePdf(details);
   await transport.sendMail({
-    from: process.env.SAGE_LEAVE_SMTP_FROM, to: recipient,
+    from, to: recipient,
     subject: 'Leave approved - reference ' + details.processId,
     text: 'The leave application has been fully approved in Sage. The approval details are attached.',
     attachments: [{ filename: 'leave-approval-' + details.processId + '.pdf', content: pdf, contentType: 'application/pdf' }]

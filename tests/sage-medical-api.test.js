@@ -32,6 +32,11 @@ test('Sage claims API checks the session, employee access, and reviewer role', a
     if (directoryDenied) return response.sendStatus(403);
     response.json([{ id: '8', displayName: 'HR Employee', employeeCode: 'EMP008' }]);
   });
+  sage.get('/api/employee/getAllEmployeesFilter/:field/:value/none', (request, response) => {
+    assert.equal(request.headers.cookie, 'sage=people-online');
+    const allowed = request.params.value === 'Zambia' || request.params.value === 'EMP010';
+    response.json(allowed ? [{ id: 10, displayName: 'Zambia Reviewer', employeeCode: 'EMP010' }] : []);
+  });
   sage.post('/api/security/getUserRoleTypes', (request, response) => {
     assert.equal(request.body.value, 2);
     response.json([{ roleType: request.headers.cookie === 'sage=people-online' ? 1 : 2 }]);
@@ -56,6 +61,9 @@ test('Sage claims API checks the session, employee access, and reviewer role', a
       if (statement.includes('INSERT MedicalClaims.ServiceRule')) {
         submittedRules.push(this.inputs);
         return {};
+      }
+      if (statement.includes('SELECT EmployeeCode AS code')) {
+        return { recordset: [{ code: this.inputs.employeeId === 10 ? 'EMP010' : 'EMP009' }] };
       }
       if (statement.includes('SELECT DISTINCT p.DisplayName AS name')) {
         assert.equal(this.inputs.employeeId, 7);
@@ -157,6 +165,10 @@ test('Sage claims API checks the session, employee access, and reviewer role', a
   const reviewer = { ...headers, Cookie: 'sage=people-online' };
   assert.equal((await fetch(endpoint + '/8/2026', { headers: reviewer })).status, 200);
   assert.equal((await fetch(endpoint + '/9/2026', { headers: reviewer })).status, 403);
+  assert.equal((await fetch(endpoint + '/employee-search?q=Zambia', { headers })).status, 403);
+  const searched = await fetch(endpoint + '/employee-search?q=Zambia', { headers: reviewer });
+  assert.deepEqual(await searched.json(), [{ id: 10, name: 'Zambia Reviewer', code: 'EMP010' }]);
+  assert.equal((await fetch(endpoint + '/10/2026', { headers: reviewer })).status, 200);
   assert.equal((await fetch(endpoint + '/beneficiaries/8', { headers: reviewer })).status, 403);
   const ledger = await (await fetch(endpoint + '/7/2026', { headers: reviewer })).json();
   assert.equal(ledger.services[0].id, 3);
